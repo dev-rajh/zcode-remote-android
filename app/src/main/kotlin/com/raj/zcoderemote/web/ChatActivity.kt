@@ -62,7 +62,7 @@ class ChatActivity : ComponentActivity() {
 
     private lateinit var store: DeviceStore
     private lateinit var webView: WebView
-    private lateinit var webContainer: androidx.swiperefreshlayout.widget.SwipeRefreshLayout
+    private lateinit var webContainer: PageTopRefreshLayout
     private lateinit var overlay: LinearLayout
     private lateinit var overlayTitle: TextView
     private lateinit var overlayBody: TextView
@@ -179,11 +179,17 @@ class ChatActivity : ComponentActivity() {
             runOnUiThread { recreate() }
         }
 
-        // Pull-to-refresh reloads the current page (app-like feel).
+        // Pull-to-refresh reloads the current page. PageTopRefreshLayout only
+        // lets the pull start when the page is scrolled to the very top.
         webContainer.setOnRefreshListener {
             webView.reload()
+            // Stop the spinner even if the page never finishes loading.
+            webContainer.postDelayed({ webContainer.isRefreshing = false }, REFRESH_TIMEOUT_MS)
         }
         webContainer.setColorSchemeResources(android.R.color.holo_blue_dark)
+        RemoteWebViewHolder.onPageFinishedHook = {
+            webContainer.isRefreshing = false
+        }
 
         // Keep the toolbar below the status bar under edge-to-edge enforcement
         // (Android 15+ / OEM builds).
@@ -225,6 +231,7 @@ class ChatActivity : ComponentActivity() {
         precheckJob?.cancel()
         RemoteWebViewHolder.onMainFrameError = null
         RemoteWebViewHolder.onRendererGone = null
+        RemoteWebViewHolder.onPageFinishedHook = null
         if (isFinishing) RemoteWebViewHolder.markAttached(false)
         activityScope.cancel()
         super.onDestroy()
@@ -474,6 +481,7 @@ class ChatActivity : ComponentActivity() {
 
     companion object {
         const val EXTRA_DEVICE_ID = "device_id"
+        private const val REFRESH_TIMEOUT_MS = 15_000L
 
         fun start(context: Context, deviceId: String?) {
             context.startActivity(

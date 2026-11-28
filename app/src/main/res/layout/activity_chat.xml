@@ -54,7 +54,7 @@
             android:layout_height="wrap_content"
             android:max="100" />
 
-        <androidx.swiperefreshlayout.widget.SwipeRefreshLayout
+        <com.raj.zcoderemote.web.PageTopRefreshLayout
             android:id="@+id/chat_web_container"
             android:layout_width="match_parent"
             android:layout_height="match_parent" />

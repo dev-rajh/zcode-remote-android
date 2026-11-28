@@ -53,7 +53,40 @@ object RemoteWebViewHolder {
     @Volatile
     var onPageFinishedHook: ((String) -> Unit)? = null
 
+    /**
+     * Whether the page is scrolled away from the top, as reported by the page
+     * itself, or null until it has reported. The WebView's own scroll APIs
+     * can't see scrolling that happens inside the page's scroll containers,
+     * so pull-to-refresh goes by this instead.
+     */
+    @Volatile
+    private var pageScrolledFromTop: Boolean? = null
+
     fun current(): WebView? = webView
+
+    /** Called by the JS bridge (a background thread) when the page's at-top state changes. */
+    fun onPageAtTop(atTop: Boolean) {
+        pageScrolledFromTop = !atTop
+    }
+
+    /**
+     * True when a downward swipe must scroll the page instead of starting a
+     * pull-to-refresh. Until the page has reported its scroll state the answer
+     * is "yes", so a refresh can only start once the page has said it is at
+     * the very top.
+     */
+    fun canPageScrollUp(): Boolean {
+        val view = webView ?: return false
+        return view.scrollY > 0 || (pageScrolledFromTop ?: true)
+    }
+
+    /** Asks the page to re-check and re-report its scroll state (the answer arrives async). */
+    fun recheckPageScroll() {
+        webView?.evaluateJavascript(
+            "(function(){try{if(window.__zcodeReportScroll)window.__zcodeReportScroll();}catch(e){}})()",
+            null,
+        )
+    }
 
     /** URL the shared WebView is currently holding, if any. */
     fun currentUrl(): String? = loadedUrl
@@ -190,6 +223,7 @@ object RemoteWebViewHolder {
                         view.destroy()
                         webView = null
                         loadedUrl = null
+                        pageScrolledFromTop = null
                     }
                     // Handled; the host activity recreates the WebView via
                     // [onRendererGone].
@@ -215,6 +249,7 @@ object RemoteWebViewHolder {
 
         webView = newView
         loadedUrl = null
+        pageScrolledFromTop = null
         return newView
     }
 
@@ -251,6 +286,7 @@ object RemoteWebViewHolder {
         webView?.destroy()
         webView = null
         loadedUrl = null
+        pageScrolledFromTop = null
     }
 
     private fun handleDownload(

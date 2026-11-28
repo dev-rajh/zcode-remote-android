@@ -24,6 +24,12 @@ class StateBridge {
         android.util.Log.d("ZCodeFlow", "js window.open → $url")
     }
 
+    /** Called by the page whenever "is anything scrolled away from the top" changes. */
+    @JavascriptInterface
+    fun onPageAtTop(atTop: Boolean) {
+        RemoteWebViewHolder.onPageAtTop(atTop)
+    }
+
     companion object {
         const val BRIDGE_NAME = "ZCodeAndroid"
 
@@ -84,9 +90,61 @@ class StateBridge {
                 document.hasFocus = function() { return false; };
               } catch (e) {}
               try {
-                // window.open is handled natively (setSupportMultipleWindows +
-                // WebChromeClient.onCreateWindow hosts a real popup WebView, so
-                // window.opener/postMessage keep working for the OAuth flow).
+                // The native pull-to-refresh wrapper can only ask the WebView
+                // whether it can scroll, which ignores scrolling inside the
+                // page's own scroll containers (how this UI scrolls). Without
+                // help it treats every downward swipe as a pull to refresh.
+                // Track whether anything in the page is scrolled away from the
+                // top and report each change to native, so a refresh can only
+                // start once the page is really at the top.
+                var zcScrollers = [];
+                var zcLastAtTop = null;
+                var zcCheckQueued = false;
+                var zcScrollTop = function (target) {
+                  if (target === document) target = document.scrollingElement || document.documentElement;
+                  if (!target || target === window) return window.pageYOffset || 0;
+                  return target.scrollTop || 0;
+                };
+                var zcReportScroll = function () {
+                  var atTop = zcScrollTop(document) <= 0;
+                  for (var i = zcScrollers.length - 1; i >= 0; i--) {
+                    var el = zcScrollers[i];
+                    if (!el.isConnected) {
+                      // The page replaced this view; stop tracking it.
+                      zcScrollers.splice(i, 1);
+                    } else if (el.scrollTop > 0) {
+                      atTop = false;
+                    }
+                  }
+                  if (atTop === zcLastAtTop) return;
+                  zcLastAtTop = atTop;
+                  try {
+                    if (window.ZCodeAndroid) window.ZCodeAndroid.onPageAtTop(atTop);
+                  } catch (e) {}
+                };
+                var zcQueueScrollCheck = function () {
+                  if (zcCheckQueued) return;
+                  zcCheckQueued = true;
+                  // Run after this frame's layout so reading scrollTop does
+                  // not force one on every scroll event.
+                  requestAnimationFrame(function () {
+                    setTimeout(function () {
+                      zcCheckQueued = false;
+                      zcReportScroll();
+                    }, 0);
+                  });
+                };
+                window.addEventListener('scroll', function (event) {
+                  var target = event.target;
+                  if (target && target.nodeType === 1 && zcScrollers.indexOf(target) === -1) {
+                    zcScrollers.push(target);
+                  }
+                  zcQueueScrollCheck();
+                }, { capture: true, passive: true });
+                // Native asks for a re-check when a new touch starts, because
+                // switching views does not always fire a scroll event.
+                window.__zcodeReportScroll = zcReportScroll;
+                zcReportScroll();
               } catch (e) {}
             })();
         """.trimIndent()
