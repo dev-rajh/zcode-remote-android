@@ -90,7 +90,7 @@ The app hosts the official ZCode mobile web UI in a WebView, with:
 | --- | --- |
 | "Invalid connection" after scanning | The QR/link expired. Show a fresh QR on the desktop and scan again. |
 | No notifications | Check the three setup steps above (permission, channel sliders, battery). In-app **Settings → Last event seen** shows what the monitor last received. |
-| Blank page | Settings → pull-to-refresh, or reopen the app. If it persists, the session was dropped: re-scan the QR. |
+| Blank page | Pull down from the very top of the page to reload it (a pull anywhere else scrolls), or reopen the app. If it persists, the session was dropped: re-scan the QR. |
 | Background monitoring stops | ColorOS froze the app. Enable auto-start + battery exemption (see above), then reopen the app. |
 | Sign-in loops | Open a fresh QR on the desktop and pair again; clear the app data if needed. |
 
